@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -75,6 +76,31 @@ class MealRecordSecurityTest {
         when(mealRecordService.createMealRecord(any(), anyLong(), anyLong(), anyInt(), anyInt())).thenReturn(record);
         when(mealRecordService.updateMealRecord(anyLong(), anyInt(), anyInt())).thenReturn(record);
         when(mealRecordService.deleteMealRecord(anyLong())).thenReturn(record);
+    }
+
+    // ===== 로그인 안 됨(토큰 없음/만료): 401 =====
+    // 403으로 응답하면 프론트가 로그인 화면으로 안 보내고 "저장 실패"만 띄워요 (기획설계서 20장).
+
+    @Test
+    void 로그인_안_된_등록_요청은_401() throws Exception {
+        mockMvc.perform(post("/api/meal-records").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 로그인_안_된_조회_요청은_401() throws Exception {
+        mockMvc.perform(get("/api/meal-records")
+                        .param("startDate", "2026-12-01").param("endDate", "2026-12-01"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void CSRF_토큰이_없으면_로그인했어도_403() throws Exception {
+        mockMvc.perform(post("/api/meal-records")
+                        .contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isForbidden());
     }
 
     // ===== VIEWER: 쓰기 전부 거부 =====

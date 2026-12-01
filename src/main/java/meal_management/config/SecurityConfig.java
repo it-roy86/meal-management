@@ -7,6 +7,8 @@ import meal_management.util.JwtUtil;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -73,6 +75,14 @@ public class SecurityConfig {
                 // 매 요청마다 JWT 토큰으로 인증해요.
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+
+                // 로그인이 안 된 요청(토큰 없음/만료/위조)은 401로 응답
+                // formLogin/httpBasic을 꺼두면 Spring Security 기본값이 403이라서,
+                // JWT가 만료(24시간)돼도 프론트가 "권한 없음"과 구분을 못 하고
+                // 로그인 화면으로 안 보내줬어요 (프론트 axios 인터셉터는 401만 처리).
+                // 권한 부족·CSRF 토큰 오류는 계속 403이에요. (기획설계서 20장)
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
 
                 // API별 접근 권한 설정
                 .authorizeHttpRequests(auth -> auth
