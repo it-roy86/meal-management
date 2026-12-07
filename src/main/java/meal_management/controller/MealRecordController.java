@@ -120,18 +120,36 @@ public class MealRecordController {
     public ResponseEntity<MealRecord> createMealRecord(
             @RequestBody MealRecordRequest request) {
 
-        // String 날짜를 LocalDate로 변환
-        LocalDate recordDate = LocalDate.parse(request.getRecordDate());
+        String user = getCurrentUsername();
+        String role = getCurrentRole();
+        log.info("식사 기록 등록 요청: user={}, role={}, date={}, companyId={}, teamId={}, lunch={}, dinner={}",
+                user, role, request.getRecordDate(), request.getCompanyId(), request.getCompanyTeamId(),
+                request.getLunchCount(), request.getDinnerCount());
 
-        MealRecord mealRecord = mealRecordService.createMealRecord(
-                recordDate,
-                request.getCompanyId(),
-                request.getCompanyTeamId(),
-                request.getLunchCount(),
-                request.getDinnerCount()
-        );
+        try {
+            // String 날짜를 LocalDate로 변환
+            LocalDate recordDate = LocalDate.parse(request.getRecordDate());
 
-        return ResponseEntity.ok(mealRecord);
+            MealRecord mealRecord = mealRecordService.createMealRecord(
+                    recordDate,
+                    request.getCompanyId(),
+                    request.getCompanyTeamId(),
+                    request.getLunchCount(),
+                    request.getDinnerCount()
+            );
+
+            log.info("식사 기록 등록 완료: id={}, user={}, date={}, company={}, team={}, lunch={}, dinner={}, amount={}",
+                    mealRecord.getId(), user, mealRecord.getRecordDate(),
+                    mealRecord.getCompany().getCompanyName(), mealRecord.getCompanyTeam().getTeamName(),
+                    mealRecord.getLunchCount(), mealRecord.getDinnerCount(), mealRecord.getTotalAmount());
+            return ResponseEntity.ok(mealRecord);
+
+        } catch (RuntimeException e) {
+            // 조회 API와 같은 이유로 여기서 한 번만 로그를 남기고 500을 직접 돌려줘요.
+            log.error("식사 기록 등록 실패: user={}, date={}, companyId={}, teamId={}",
+                    user, request.getRecordDate(), request.getCompanyId(), request.getCompanyTeamId(), e);
+            return ResponseEntity.internalServerError().build();
+        }
     }
 
     /**
@@ -304,6 +322,13 @@ public class MealRecordController {
     }
 
     /**
+     * 현재 로그인한 사용자명 조회 (등록/수정 로그에 "누가" 바꿨는지 남기려고 써요)
+     */
+    private String getCurrentUsername() {
+        return SecurityContextHolder.getContext().getAuthentication().getName();
+    }
+
+    /**
      * 현재 로그인한 VIEWER의 회사 ID 조회
      * JwtAuthenticationFilter에서 credentials에 저장한 companyId를 꺼내요.
      * ADMIN/OPERATOR는 null 반환해요.
@@ -330,13 +355,28 @@ public class MealRecordController {
             @PathVariable Long id,
             @RequestBody MealRecordUpdateRequest request) {
 
-        MealRecord mealRecord = mealRecordService.updateMealRecord(
-                id,
-                request.getLunchCount(),
-                request.getDinnerCount()
-        );
+        String user = getCurrentUsername();
+        log.info("식사 기록 수정 요청: id={}, user={}, lunch={}, dinner={}",
+                id, user, request.getLunchCount(), request.getDinnerCount());
 
-        return ResponseEntity.ok(new MealRecordResponse(mealRecord));
+        try {
+            MealRecord mealRecord = mealRecordService.updateMealRecord(
+                    id,
+                    request.getLunchCount(),
+                    request.getDinnerCount()
+            );
+
+            log.info("식사 기록 수정 완료: id={}, user={}, date={}, company={}, team={}, lunch={}, dinner={}, amount={}",
+                    id, user, mealRecord.getRecordDate(),
+                    mealRecord.getCompany().getCompanyName(), mealRecord.getCompanyTeam().getTeamName(),
+                    mealRecord.getLunchCount(), mealRecord.getDinnerCount(), mealRecord.getTotalAmount());
+            return ResponseEntity.ok(new MealRecordResponse(mealRecord));
+
+        } catch (RuntimeException e) {
+            // 조회 API와 같은 이유로 여기서 한 번만 로그를 남기고 500을 직접 돌려줘요.
+            log.error("식사 기록 수정 실패: id={}, user={}", id, user, e);
+            return ResponseEntity.internalServerError().build();
+        }
     }
 
     /**
