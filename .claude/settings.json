@@ -1,0 +1,15 @@
+{
+  "language": "korean",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo \"{\\\"hookSpecificOutput\\\":{\\\"hookEventName\\\":\\\"UserPromptSubmit\\\",\\\"additionalContext\\\":\\\"[언어 규칙] 이번 답변은 처음부터 끝까지 반드시 한국어로 작성하세요. 작업 후 최종 보고·요약·표·질문도 모두 한국어입니다. 코드·로그 원문·명령어만 원문 그대로 둡니다.\\\"}}\""
+          }
+        ]
+      }
+    ]
+  }
+}
