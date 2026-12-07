@@ -1,6 +1,7 @@
 package meal_management.config;
 
 import lombok.RequiredArgsConstructor;
+import meal_management.util.AccessDeniedLoggingHandler;
 import meal_management.util.CsrfCookieFilter;
 import meal_management.util.JwtAuthenticationFilter;
 import meal_management.util.JwtUtil;
@@ -81,8 +82,11 @@ public class SecurityConfig {
                 // JWT가 만료(24시간)돼도 프론트가 "권한 없음"과 구분을 못 하고
                 // 로그인 화면으로 안 보내줬어요 (프론트 axios 인터셉터는 401만 처리).
                 // 권한 부족·CSRF 토큰 오류는 계속 403이에요. (기획설계서 20장)
+                // 403(권한 부족·CSRF 토큰 오류)은 원인을 로그에 남기는 처리기로 응답해요.
+                // 기본 처리기는 로그를 안 남겨서 "저장 실패(403)"의 원인을 알 수 없었어요. (기획설계서 21장)
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+                        .accessDeniedHandler(new AccessDeniedLoggingHandler()))
 
                 // API별 접근 권한 설정
                 .authorizeHttpRequests(auth -> auth
