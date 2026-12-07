@@ -17,8 +17,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -55,9 +57,17 @@ public class SecurityConfig {
                 //   SPA에서 쿠키 값을 그대로 못 씀 — 그래서 원문 토큰을 그대로 비교하는 핸들러로 교체.
                 // - CsrfCookieFilter: 위 설정만으로는 "누가 실제로 읽어야" 쿠키가 내려가서, 매 요청마다
                 //   강제로 한번 읽어 쿠키가 항상 내려가도록 함(공식 문서의 SPA 설정 예시와 동일).
+                // - sessionAuthenticationStrategy(Null...): Spring Security는 "새로 로그인했다"고 판단하면
+                //   CSRF 토큰을 바꾸려고 XSRF-TOKEN 쿠키를 지워요. 그런데 우리는 세션 없이(STATELESS)
+                //   매 요청 JWT로 인증하기 때문에, 로그인한 요청이 올 때마다 "새 로그인"으로 판단돼서
+                //   응답마다 쿠키가 지워졌어요 → 로그인 직후 조회 한 번만 해도 저장(POST)이 403으로 실패.
+                //   JWT 로그인은 Spring의 로그인 흐름을 안 타서 꺼요. 대신 원래 목적(로그인 전에 심어둔
+                //   토큰을 로그인 후에 못 쓰게 하기)은 AuthController가 로그인/로그아웃할 때만
+                //   직접 토큰을 새로 발급해서 지켜요. (기획설계서 21장)
                 .csrf(csrf -> csrf
-                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        .csrfTokenRepository(csrfTokenRepository())
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                        .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
                 )
 
                 // 기본 로그인 폼 비활성화
@@ -142,6 +152,16 @@ public class SecurityConfig {
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    /**
+     * CSRF 토큰 저장소 (XSRF-TOKEN 쿠키)
+     * 보안 필터(위 csrf 설정)와 AuthController(로그인/로그아웃 시 토큰 교체)가
+     * 같은 저장소를 써야 해서 Bean으로 분리했어요.
+     */
+    @Bean
+    public CsrfTokenRepository csrfTokenRepository() {
+        return CookieCsrfTokenRepository.withHttpOnlyFalse();
     }
 
     /**
