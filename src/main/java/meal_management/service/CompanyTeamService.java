@@ -7,6 +7,7 @@ import meal_management.repository.CompanyTeamRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 팀 관련 비즈니스 로직을 담당하는 서비스예요.
@@ -25,6 +26,24 @@ public class CompanyTeamService {
      */
     public List<CompanyTeam> getTeamsByCompany(Long companyId) {
         return companyTeamRepository.findByCompanyIdAndIsActiveTrue(companyId);
+    }
+
+    /**
+     * 특정 회사의 팀 전체 조회 (비활성 팀 포함)
+     * 설정 화면에서 비활성 팀도 보여주고 다시 활성화할 수 있게 하려고 써요.
+     * 식사 입력 화면은 위의 getTeamsByCompany(활성 팀만)를 써요.
+     */
+    public List<CompanyTeam> getAllTeamsByCompany(Long companyId) {
+        return companyTeamRepository.findByCompanyIdOrderByIdAsc(companyId);
+    }
+
+    /**
+     * 특정 회사에 속한 팀 조회
+     * URL의 회사 ID와 팀의 실제 소속이 다르면(다른 회사 팀) 비어 있는 결과를 돌려줘요.
+     */
+    public Optional<CompanyTeam> findTeamOfCompany(Long companyId, Long teamId) {
+        return companyTeamRepository.findById(teamId)
+                .filter(team -> team.getCompany().getId().equals(companyId));
     }
 
     /**
@@ -71,13 +90,14 @@ public class CompanyTeamService {
     }
 
     /**
-     * 팀 소프트 딜리트
-     * 실제로 DB에서 삭제하지 않고 is_active를 false로 변경해요.
+     * 팀 활성/비활성 전환
+     * 실제로 DB에서 삭제하지 않고 is_active만 바꿔요.
+     * 비활성 팀은 식사 입력 화면에 안 보이지만, 지난 식사 기록·정산에는 그대로 남아요.
+     * (진짜로 지우면 과거 기록이 참조하는 팀 정보가 사라지거나 외래키 때문에 삭제 자체가 안 돼요)
      */
     @Transactional
-    public void deleteTeam(Long id) {
-        CompanyTeam team = getTeam(id);
-        team.setIsActive(false);
-        companyTeamRepository.save(team);
+    public CompanyTeam setTeamActive(CompanyTeam team, boolean active) {
+        team.setIsActive(active);
+        return companyTeamRepository.save(team);
     }
 }

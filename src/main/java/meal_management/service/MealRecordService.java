@@ -42,6 +42,16 @@ public class MealRecordService {
         Company company = companyService.getCompany(companyId);
         CompanyTeam team = companyTeamService.getTeam(companyTeamId);
 
+        // 팀 검사: 다른 회사 팀이거나 비활성화된 팀이면 저장하지 않아요 (컨트롤러가 400으로 응답)
+        // 식사 입력 화면은 활성 팀만 보여주지만, 화면을 오래 열어둔 사이 팀이 비활성화될 수 있어요.
+        if (!team.getCompany().getId().equals(companyId)) {
+            throw new InvalidMealRecordException(
+                    "팀이 해당 회사 소속이 아님: companyId=" + companyId + ", teamId=" + companyTeamId);
+        }
+        if (Boolean.FALSE.equals(team.getIsActive())) {
+            throw new InvalidMealRecordException("비활성화된 팀: teamId=" + companyTeamId + ", teamName=" + team.getTeamName());
+        }
+
         // 현재 로그인한 사용자 조회
         String username = SecurityContextHolder.getContext()
                 .getAuthentication().getName();
@@ -140,5 +150,15 @@ public class MealRecordService {
 
         mealRecordRepository.delete(mealRecord);
         return mealRecord;
+    }
+
+    /**
+     * 저장할 수 없는 식사 기록 요청 (비활성 팀, 다른 회사 팀 등)
+     * 사용자 입력 문제라 MealRecordController가 500이 아니라 400으로 응답해요.
+     */
+    public static class InvalidMealRecordException extends RuntimeException {
+        public InvalidMealRecordException(String reason) {
+            super(reason);
+        }
     }
 }

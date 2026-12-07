@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -75,6 +76,18 @@ class MealRecordValidationTest {
     @Test
     void 인원이_음수면_등록_400() throws Exception {
         expectCreateRejected("{\"recordDate\":\"2026-12-01\",\"companyId\":1,\"companyTeamId\":1,\"lunchCount\":-5}");
+    }
+
+    @Test
+    void 비활성_팀으로_저장하면_400() throws Exception {
+        // 서비스가 "비활성 팀"이라고 거절하면 500이 아니라 400이어야 해요 (기획설계서 25장)
+        when(mealRecordService.createMealRecord(any(), anyLong(), anyLong(), anyInt(), anyInt()))
+                .thenThrow(new MealRecordService.InvalidMealRecordException("비활성화된 팀"));
+
+        mockMvc.perform(post("/api/meal-records").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"recordDate\":\"2026-12-01\",\"companyId\":1,\"companyTeamId\":1,\"lunchCount\":1,\"dinnerCount\":0}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

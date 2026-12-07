@@ -15,4 +15,7 @@ public interface CompanyTeamRepository extends JpaRepository<CompanyTeam, Long> 
      * WHERE company_id = ? AND is_active = true 쿼리가 자동 생성돼요.
      */
     List<CompanyTeam> findByCompanyIdAndIsActiveTrue(Long companyId);
+
+    // 설정 화면용: 비활성 팀까지 전부 (등록 순서대로)
+    List<CompanyTeam> findByCompanyIdOrderByIdAsc(Long companyId);
 }

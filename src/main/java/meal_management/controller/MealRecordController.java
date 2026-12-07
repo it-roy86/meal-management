@@ -152,6 +152,11 @@ public class MealRecordController {
                     mealRecord.getLunchCount(), mealRecord.getDinnerCount(), mealRecord.getTotalAmount());
             return ResponseEntity.ok(mealRecord);
 
+        } catch (MealRecordService.InvalidMealRecordException e) {
+            // 비활성 팀·다른 회사 팀 등 사용자 입력 문제 → 400 (스택트레이스 없이 사유만)
+            log.warn("식사 기록 등록 거부(400): user={}, 사유={}", user, e.getMessage());
+            return ResponseEntity.badRequest().build();
+
         } catch (RuntimeException e) {
             // 조회 API와 같은 이유로 여기서 한 번만 로그를 남기고 500을 직접 돌려줘요.
             log.error("식사 기록 등록 실패: user={}, date={}, companyId={}, teamId={}",

@@ -135,6 +135,15 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/meal-records", "/api/meal-records/**")
                         .hasAnyRole("ADMIN", "OPERATOR")
 
+                        // 회사·팀 등록/수정/비활성화/활성화는 ADMIN만 가능 (설정 관리 화면도 ADMIN 전용)
+                        // 예전엔 아래 anyRequest().authenticated()에 걸려서 VIEWER·OPERATOR도 직접 요청하면
+                        // 팀 단가를 바꾸거나 팀을 비활성화할 수 있었어요. (기획설계서 25장)
+                        // 조회(GET)는 식사 입력·로그인 화면에서 필요해서 그대로 둬요.
+                        .requestMatchers(HttpMethod.POST, "/api/companies", "/api/companies/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/companies/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/companies/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/companies/**").hasRole("ADMIN")
+
                         // 나머지는 로그인한 사람이면 모두 접근 가능
                         // JWT 토큰이 있어야 접근할 수 있어요.
                         .anyRequest().authenticated()
