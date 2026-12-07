@@ -11,6 +11,7 @@ import meal_management.dto.LoginResponseDto;
 import meal_management.service.AuthService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
@@ -67,12 +68,24 @@ public class AuthController {
                                                    HttpServletRequest request,
                                                    HttpServletResponse response) {
         log.info("로그인 요청: username={}", requestDto.getUsername());
-        LoginResponseDto result = authService.login(requestDto);
-        setTokenCookie(response, result.getToken());
-        rotateCsrfToken(request, response);
-        result.setToken(null); // 응답 본문에는 토큰을 담지 않아요
-        log.info("로그인 완료: username={}, role={}", result.getUsername(), result.getRole());
-        return ResponseEntity.ok(result);
+        try {
+            LoginResponseDto result = authService.login(requestDto);
+            setTokenCookie(response, result.getToken());
+            rotateCsrfToken(request, response);
+            result.setToken(null); // 응답 본문에는 토큰을 담지 않아요
+            log.info("로그인 완료: username={}, role={}", result.getUsername(), result.getRole());
+            return ResponseEntity.ok(result);
+
+        } catch (AuthService.LoginFailedException e) {
+            // 잘못 입력한 경우라 스택트레이스 없이 사유만 남기고 401 (사유는 응답에 안 담아요)
+            log.warn("로그인 실패: username={}, 사유={}", requestDto.getUsername(), e.getMessage());
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+
+        } catch (RuntimeException e) {
+            // DB 장애 등 진짜 서버 오류 — 여기서 한 번만 스택트레이스를 남기고 500 (로깅 컨벤션)
+            log.error("로그인 처리 중 오류: username={}", requestDto.getUsername(), e);
+            return ResponseEntity.internalServerError().build();
+        }
     }
 
     /**
@@ -101,15 +114,26 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse response) {
         log.info("경리담당자 로그인 요청: companyId={}", request.getCompanyId());
-        LoginResponseDto result = authService.viewerLogin(
-                request.getCompanyId(),
-                request.getBusinessNumberLast4()
-        );
-        setTokenCookie(response, result.getToken());
-        rotateCsrfToken(httpRequest, response);
-        result.setToken(null); // 응답 본문에는 토큰을 담지 않아요
-        log.info("경리담당자 로그인 완료: companyId={}, username={}", request.getCompanyId(), result.getUsername());
-        return ResponseEntity.ok(result);
+        try {
+            LoginResponseDto result = authService.viewerLogin(
+                    request.getCompanyId(),
+                    request.getBusinessNumberLast4()
+            );
+            setTokenCookie(response, result.getToken());
+            rotateCsrfToken(httpRequest, response);
+            result.setToken(null); // 응답 본문에는 토큰을 담지 않아요
+            log.info("경리담당자 로그인 완료: companyId={}, username={}", request.getCompanyId(), result.getUsername());
+            return ResponseEntity.ok(result);
+
+        } catch (AuthService.LoginFailedException e) {
+            // 일반 로그인과 같은 이유로 사유는 로그에만 남기고 401 (사업자번호는 로그에 남기지 않아요)
+            log.warn("경리담당자 로그인 실패: companyId={}, 사유={}", request.getCompanyId(), e.getMessage());
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+
+        } catch (RuntimeException e) {
+            log.error("경리담당자 로그인 처리 중 오류: companyId={}", request.getCompanyId(), e);
+            return ResponseEntity.internalServerError().build();
+        }
     }
 
     /**

@@ -95,6 +95,52 @@ class AuthControllerTest {
         assertThat(newCsrfCookie(result)).isNotBlank().isNotEqualTo(OLD_CSRF);
     }
 
+    // ===== 로그인 실패 응답 코드 (기획설계서 22장) =====
+
+    @Test
+    void 아이디_비밀번호가_틀리면_401이고_토큰_쿠키를_안_준다() throws Exception {
+        when(authService.login(any()))
+                .thenThrow(new AuthService.LoginFailedException("아이디 또는 비밀번호가 올바르지 않습니다."));
+
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .cookie(new Cookie("XSRF-TOKEN", OLD_CSRF))
+                        .header("X-XSRF-TOKEN", OLD_CSRF)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"nobody\",\"password\":\"x\"}"))
+                .andExpect(status().isUnauthorized())
+                .andReturn();
+
+        assertThat(result.getResponse().getCookie("token")).isNull();
+        // 실패 사유(계정 없음/비밀번호 틀림)는 응답에 담지 않아요
+        assertThat(result.getResponse().getContentAsString()).isEmpty();
+    }
+
+    @Test
+    void 사업자번호가_틀리면_401() throws Exception {
+        when(authService.viewerLogin(anyLong(), anyString()))
+                .thenThrow(new AuthService.LoginFailedException("사업자번호가 올바르지 않습니다."));
+
+        mockMvc.perform(post("/api/auth/viewer-login")
+                        .cookie(new Cookie("XSRF-TOKEN", OLD_CSRF))
+                        .header("X-XSRF-TOKEN", OLD_CSRF)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"companyId\":1,\"businessNumberLast4\":\"9999\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 로그인_중_서버_오류는_500() throws Exception {
+        // 로그인 실패(401)와 진짜 서버 오류(DB 장애 등)는 구분돼야 해요
+        when(authService.login(any())).thenThrow(new IllegalStateException("DB 연결 실패"));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .cookie(new Cookie("XSRF-TOKEN", OLD_CSRF))
+                        .header("X-XSRF-TOKEN", OLD_CSRF)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"x\"}"))
+                .andExpect(status().isInternalServerError());
+    }
+
     @Test
     void CSRF_헤더가_없으면_로그인도_403() throws Exception {
         mockMvc.perform(post("/api/auth/login")
