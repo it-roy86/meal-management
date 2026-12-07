@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -126,8 +127,15 @@ public class MealRecordController {
                 user, role, request.getRecordDate(), request.getCompanyId(), request.getCompanyTeamId(),
                 request.getLunchCount(), request.getDinnerCount());
 
+        // 잘못된 입력은 서비스까지 보내지 않고 400으로 돌려줘요 (예전엔 NPE·파싱 오류로 500이 났어요)
+        String invalidReason = validateCreateRequest(request);
+        if (invalidReason != null) {
+            log.warn("식사 기록 등록 거부(400): user={}, 사유={}", user, invalidReason);
+            return ResponseEntity.badRequest().build();
+        }
+
         try {
-            // String 날짜를 LocalDate로 변환
+            // String 날짜를 LocalDate로 변환 (형식은 위에서 이미 검사했어요)
             LocalDate recordDate = LocalDate.parse(request.getRecordDate());
 
             MealRecord mealRecord = mealRecordService.createMealRecord(
@@ -322,6 +330,41 @@ public class MealRecordController {
     }
 
     /**
+     * 식사 기록 등록 요청 검사 — 문제가 있으면 사유를, 없으면 null을 돌려줘요.
+     * 날짜(yyyy-MM-dd), 회사·팀은 필수예요. 인원은 비어 있으면 0으로 처리되지만(서비스 기존 동작), 음수는 안 돼요.
+     */
+    private String validateCreateRequest(MealRecordRequest request) {
+        if (request.getRecordDate() == null || request.getRecordDate().isBlank()) {
+            return "날짜가 비어 있음";
+        }
+        try {
+            LocalDate.parse(request.getRecordDate());
+        } catch (DateTimeParseException e) {
+            return "날짜 형식이 잘못됨(yyyy-MM-dd 필요): " + request.getRecordDate();
+        }
+        if (request.getCompanyId() == null) {
+            return "회사가 비어 있음";
+        }
+        if (request.getCompanyTeamId() == null) {
+            return "팀이 비어 있음";
+        }
+        return validateCounts(request.getLunchCount(), request.getDinnerCount());
+    }
+
+    /**
+     * 인원 검사 (등록·수정 공통) — 음수면 금액까지 음수로 저장돼서 막아요.
+     */
+    private String validateCounts(Integer lunchCount, Integer dinnerCount) {
+        if (lunchCount != null && lunchCount < 0) {
+            return "중식 인원이 음수: " + lunchCount;
+        }
+        if (dinnerCount != null && dinnerCount < 0) {
+            return "석식 인원이 음수: " + dinnerCount;
+        }
+        return null;
+    }
+
+    /**
      * 현재 로그인한 사용자명 조회 (등록/수정 로그에 "누가" 바꿨는지 남기려고 써요)
      */
     private String getCurrentUsername() {
@@ -358,6 +401,12 @@ public class MealRecordController {
         String user = getCurrentUsername();
         log.info("식사 기록 수정 요청: id={}, user={}, lunch={}, dinner={}",
                 id, user, request.getLunchCount(), request.getDinnerCount());
+
+        String invalidReason = validateCounts(request.getLunchCount(), request.getDinnerCount());
+        if (invalidReason != null) {
+            log.warn("식사 기록 수정 거부(400): id={}, user={}, 사유={}", id, user, invalidReason);
+            return ResponseEntity.badRequest().build();
+        }
 
         try {
             MealRecord mealRecord = mealRecordService.updateMealRecord(
